@@ -1,78 +1,118 @@
-// Bit rack: hangs on the inside wall of the CNC enclosure on two screws.
-// The tubes stand in a row of pockets, a bit over half in: lift one straight out,
-// drop it back. Every tube stands the same height above the rack: the longer ones sit
-// deeper, and the rack steps up round them. Each pocket floor is a narrow ledge, open
-// in the middle, so chips fall through. The two collets stand narrow end down in two
-// holes at the right end, under a low flap hinged along its front edge: hook the ridge on top and pull, and it flips over forward and
-// hangs down in front of the rack. Swing it back up and over to close; its own weight
+// Bit rack for CNC router bits in their plastic tubes (Shapeoko / Carbide 3D style,
+// 1/4" and 1/8" shanks), with a covered spot for spare collets. It hangs on two screws,
+// on a wall or inside the machine's enclosure.
+//
+// The tubes stand in a row of pockets, a bit over half in: lift one straight out, drop
+// it back. Every tube stands the same height above the rack: the longer ones sit deeper,
+// and the rack steps up round them. Each pocket floor is a narrow ledge, open in the
+// middle, so chips fall through. The collets stand narrow end down in holes at the right
+// end, under a low flap hinged along its front edge: hook the ridge on top and pull, and
+// it flips forward and hangs in front of the rack. Swing it back to close; its own weight
 // holds it shut.
 //
-// Two prints, no supports, both as they sit:
-//   rack: bottom on the bed
-//   flap: open side on the bed (its roof bridges the cavity)
-// The labels are inlays, separate parts so they can print in a second filament.
-// Hardware:
-//   two pan- or round-head wood screws (#8 or M4, heads about 8 mm). Drive them level,
-//     'screw spacing' apart (echoed on render), heads standing about 3 mm off the wall.
-//     Hang the rack over the heads and slide it down.
-//   a straight piece of 1.75 mm filament, 'pin' long (echoed), for the hinge: push it in
-//     from the left through the left ear, the flap and into the right ear.
-// Export each part to its own STL: part = rack, rack_labels, flap, flap_label, e.g.
-//         openscad -D 'part="rack"' -o bitholder_rack.stl bitholder.scad
-// then run make_3mf.py: it packs them into bitholder.3mf, two objects of two parts each,
-// the labels set to filament 2.
-// Units: mm, except the measurements, which are in inches.
+// Set it up below, or in OpenSCAD's Customizer (Window > Customizer): how many tubes of
+// each size, their labels, and the collets. The tubes go left to right: 1/4", then
+// V-bits, then 1/8". Measurements are in inches, everything else in mm.
+// README.md covers printing and hanging it.
 
-part = "preview";     // rack | rack_labels | flap | flap_label | preview | preview_open
+/* [Part] */
+// What to show, or to export: rack, rack_labels, flap and flap_label each go to their own STL
+part = "preview"; // [preview, preview_open, rack, rack_labels, flap, flap_label]
 
+/* [1/4" shank bits] */
+// How many tubes
+quarter_count = 4; // [0:30]
+// Their labels, left to right, separated by commas; leave one empty for no label, as in 201,,202
+quarter_labels = "201,201,202,251";
+// The tube, inches: [width across flats, length]
+quarter_tube = [0.49, 3.43];
+
+/* [V-bits (large tubes)] */
+// How many tubes
+vbit_count = 2; // [0:30]
+// Their labels, left to right, separated by commas
+vbit_labels = "301,302";
+// The tube, inches: [width across flats, length]
+vbit_tube = [0.71, 2.81];
+
+/* [1/8" shank bits] */
+// How many tubes
+eighth_count = 7; // [0:30]
+// Their labels, left to right, separated by commas
+eighth_labels = "PCB,101,102,111,112,121,51629";
+// The tube, inches: [width across flats, length]
+eighth_tube = [0.49, 2.80];
+
+/* [Collets] */
+// How many collets to keep under the flap; 0 for no flap
+collet_count = 2; // [0:4]
+// Collet, inches: diameter at its widest
+collet_width = 0.55;
+// Collet, inches: end to end
+collet_length = 0.63;
+// Collet, inches: diameter of its narrow end
+collet_nose_width = 0.40;
+// Collet, inches: length of its narrow end, which goes in the hole
+collet_nose_length = 0.40;
+// Engraved on the flap's top
+flap_text = "collets";
+
+/* [Shop mark] */
+// Inlay the RDT shop mark (rdt_mark.scad) on the front, under the 1/4" bits' numbers
+shop_mark = false;
+// Its height, mm; it shrinks to fit if there isn't room
+shop_mark_h = 18;
+
+/* [Fit] */
+// Pocket clearance round a tube, mm (total)
+fit = 0.6;
+// How deep the shortest tubes sit, mm; the rest of each tube stands above the rack
+pocket_d = 38;
+
+/* [Hidden] */
+use <rdt_mark.scad>
 IN = 25.4;
 
-/* ---------- measurements, inches: [width, length]; width = outside, across flats ---------- */
-tube_eighth  = [0.49, 2.80] * IN;  // 101 102 111 112 121       measured
-tube_quarter = [0.49, 3.43] * IN;  // 201 202 251               measured
-tube_vbit    = [0.71, 2.81] * IN;  // 301 302                   measured
-tube_amana   = tube_eighth;        // Amana 51629-K             same as 1/8 (confirmed)
-tube_pcb     = tube_eighth;        // Carbide 3D PCB            same as 1/8 (confirmed)
-collet_d     = 0.55 * IN;          // Makita collet, widest     measured
-collet_h     = 0.63 * IN;          // collet, end to end        measured
-nose_d       = 0.40 * IN;          // its narrow end            measured
-nose_l       = 0.40 * IN;          // ...this long              measured
+// labels: split the comma lists, trim spaces
+function _split(s, i=0, cur="", acc=[]) =
+  i >= len(s) ? concat(acc, [cur])
+  : s[i] == "," ? _split(s, i+1, "", concat(acc, [cur]))
+  : _split(s, i+1, str(cur, s[i]), acc);
+function _from(s, i=0) = i < len(s) && s[i] == " " ? _from(s, i+1) : i;
+function _to(s, j) = j > 0 && s[j-1] == " " ? _to(s, j-1) : j;
+function trim(s) = let(a = _from(s), b = _to(s, len(s))) b <= a ? "" : chr([for (k = [a:b-1]) ord(s[k])]);
 
-/* ---------- what goes where, left to right: [number, description, [width, length]] ---------- */
-// Only the number is engraved; the description is a note.
-tubes = [
-  ["201",   "1/4 flat",  tube_quarter],
-  ["201",   "1/4 flat",  tube_quarter],
-  ["202",   "1/4 ball",  tube_quarter],
-  ["251",   "downcut",   tube_quarter],
-  ["301",   "V 90",      tube_vbit],
-  ["302",   "V 60",      tube_vbit],
-  ["PCB",   "Carbide3D", tube_pcb],
-  ["101",   "1/8 ball",  tube_eighth],
-  ["102",   "1/8 flat",  tube_eighth],
-  ["111",   "1/16 ball", tube_eighth],
-  ["112",   "1/16 flat", tube_eighth],
-  ["121",   "1/32 ball", tube_eighth],
-  ["51629", "Amana",     tube_amana],
+// every pocket, left to right: [label, kind, [width, length] in mm]
+groups = [
+  [quarter_count, quarter_labels, quarter_tube, "1/4"],
+  [vbit_count,    vbit_labels,    vbit_tube,    "V-bit"],
+  [eighth_count,  eighth_labels,  eighth_tube,  "1/8"],
 ];
-key_at = [1, len(tubes) - 2];      // the screw slots go behind these pockets
+tubes = [for (g = groups) let(l = _split(g[1])) for (i = [0:1:g[0]-1])
+           [i < len(l) ? trim(l[i]) : "", g[3], g[2] * IN]];
+assert(len(tubes) > 0, "set at least one tube count above 0");
 
-/* ---------- rack ---------- */
-fit        = 0.6;    // pocket clearance across a tube (total)
-pocket_d   = 38;     // how deep the shortest tubes sit; it sets how far every tube stands up
+nc       = round(collet_count);
+has_flap = nc > 0;
+collet_d = collet_width * IN;
+collet_h = collet_length * IN;
+nose_d   = collet_nose_width * IN;
+nose_l   = collet_nose_length * IN;
+
+// ---------- rack ----------
 step_tol   = 1.5;    // tubes within this much of each other in length share a step
 floor_t    = 2;      // pocket floor: a ledge the tube stands on
 ledge      = 2.5;    // ...this wide; the rest of the floor is open for chips
 rib        = 3.5;    // plastic between pockets
 step_land  = 3.5;    // where the rack steps, flat top this wide before the lower pocket
-end_wall   = 4;      // left end
+end_wall   = 4;      // left end, and the right end when there's no flap
 min_wall   = 3;      // least plastic in front of a pocket
 pocket_fwd = 1;      // pockets sit this far forward of centre, leaving room behind for the screw slots
 chamfer    = 0.8;    // lead-in round each pocket mouth
-corner_r   = 3;      // left front corner, seen from above
+corner_r   = 3;      // front corners, seen from above
 edge_ch    = 1;      // chamfer on the top and bottom edges
 
-/* ---------- collet holes and flap, right end ---------- */
+// ---------- collet holes and flap, right end ----------
 nose_fit   = 0.4;    // hole clearance round a collet's narrow end (total)
 nose_extra = 0.5;    // holes this much deeper, so a collet rests on its shoulder
 collet_sink = 3;     // chamber depth: the collets' wide heads sit this far down
@@ -85,7 +125,7 @@ fin_h      = 3;      // ridge on top to pull the flap open
 fin_t      = 2.4;
 fin_back   = 6;      // ridge's centre, in from the flap's back
 
-/* ---------- hinge: a bead along the flap's front, between two ears on the rack ---------- */
+// ---------- hinge: a bead along the flap's front, between two ears on the rack ----------
 knuckle_r  = 3.5;
 hinge_gap  = 0.4;    // bead to the rack's front face
 ear_w      = 5;
@@ -95,7 +135,7 @@ pin_d      = 2.0;    // in the ears: snug on 1.75 mm filament
 pin_free   = 2.4;    // in the flap: turns freely
 pin_stop   = 1.2;    // the hole stops this short of the right end
 
-/* ---------- keyhole slots in the back ---------- */
+// ---------- keyhole slots in the back ----------
 head_d     = 8.5;    // screw head, plus clearance
 shank_d    = 4.5;
 key_slide  = 10;     // the rack slides this far down onto the screws
@@ -103,7 +143,7 @@ key_lip    = 2.5;    // plastic between the head and the wall
 key_deep   = 3.5;    // channel the head slides in
 key_z      = 8;      // entry hole centre, up from the bottom
 
-/* ---------- labels ---------- */
+// ---------- labels ----------
 font      = "Liberation Sans:style=Bold";
 txt       = 5;
 txt_bold  = 0.1;     // strokes thickened this much each side, so the inlays print cleanly
@@ -135,6 +175,12 @@ function pitch(i) = top(i) != top(i+1)
   : max(hole_w(tubes[i])/2 + rib + hole_w(tubes[i+1])/2, (label_w(i) + label_w(i+1))/2 + label_gap);
 function x_tube(i)  = end_wall + hole_w(tubes[0])/2 + (i == 0 ? 0 : sum([for (j = [0:i-1]) pitch(j)]));
 max_hole = max([for (it = tubes) hole_w(it)]);
+min_hole = min([for (it = tubes) hole_w(it)]);
+// the screw slots go behind narrow pockets: the second from each end, if there are enough
+narrow   = [for (i = [0:n-1]) if (hole_w(tubes[i]) < min_hole + 0.01) i];
+key_at   = len(narrow) >= 4 ? [narrow[1], narrow[len(narrow) - 2]]
+         : len(narrow) >= 2 ? [narrow[0], narrow[len(narrow) - 1]]
+         : n >= 2 ? [0, n - 1] : [0];
 key_hole = max([for (i = key_at) hole_w(tubes[i])]);
 
 Hb      = floor_t + pocket_d;                               // rack height, at its lowest
@@ -157,7 +203,7 @@ y_cup_min = max(flap_wall + flap_gap + collet_d/2,
 // depth off the wall: the widest pocket, the screw slots behind the narrow ones, the collets
 D = max(2 * (min_wall + max_hole/2 + pocket_fwd),
         2 * (key_lip + key_deep + 2 + key_hole/2 - pocket_fwd),
-        y_cup_min + collet_d/2 + flap_gap + flap_wall + 0.5);
+        has_flap ? y_cup_min + collet_d/2 + flap_gap + flap_wall + 0.5 : 0);
 y_pk    = D/2 - pocket_fwd;                                 // pocket centres
 
 // the flap's back stops short of the wall: its bottom edge swings back as it lifts
@@ -169,33 +215,37 @@ ych     = [max(chamber_rim, flap_wall), min(fb - flap_wall, D - chamber_rim)];
 y_cup   = max(y_cup_min, (ych[0] + ych[1]) / 2);
 cg      = (ych[1] - ych[0] - collet_d) / 2;                 // that space
 spread  = collet_d + cg;                                    // collet centre to centre
-flap_l  = spread + collet_d + 2 * (cg + chamber_rim);
+function cx(k) = (k - (nc - 1) / 2) * spread;               // collet k, from the chamber's middle
+flap_l  = (nc - 1) * spread + collet_d + 2 * (cg + chamber_rim);
 
-// flap, left end: a rib past the last pocket, and the hinge ear clear of the last number
-x0      = max(x_tube(n-1) + hole_w(tubes[n-1])/2 + rib,
+// flap, left end: a rib past the last pocket (and a little more where that pocket sits
+// on a step), and the hinge ear clear of the last number
+x0      = max(x_tube(n-1) + hole_w(tubes[n-1])/2 + rib + (top(n-1) > Hb ? 1 : 0),
               x_tube(n-1) + label_w(n-1)/2 + ear_clear + ear_w + ear_gap);
 x1      = x0 + flap_l;                                      // flap, right end
-W       = x1 + ear_gap + ear_w;                             // rack length
+W       = has_flap ? x1 + ear_gap + ear_w                   // rack length
+                   : x_tube(n-1) + hole_w(tubes[n-1])/2 + end_wall;
 x_cup   = (x0 + x1) / 2;
 ears    = [x0 - ear_gap - ear_w, x1 + ear_gap];             // left edge of each ear
 pin_len = W - pin_stop - ears[0];
 
 keys    = [for (i = key_at) x_tube(i)];
 echo(str("rack ", W, " x ", D, " x ", Hb, " to ", max([for (i = [0:n-1]) top(i)]), " mm tall, tubes stand ",
-         stick_up, " mm up; plus ", -A[0] + knuckle_r, " mm of hinge in front",
-         "; screw spacing ", keys[1] - keys[0], " mm"));
-echo(str("flap ", flap_l, " x ", fb - A[0] + knuckle_r, " x ", flap_h, " mm, ridge ", fin_h,
-         " mm on top; pin ", pin_len, " mm; collet heads stand ", head_up, " mm up; chamber ", spread + collet_d + 2*cg, " x ", ych[1] - ych[0], " x ", collet_sink, " mm deep, ", cg, " mm round and between the collets; holes ", spread - nose_d - nose_fit, " apart, ", cg + (collet_d - nose_d - nose_fit)/2, " from the edge"));
+         stick_up, " mm up", has_flap ? str("; plus ", -A[0] + knuckle_r, " mm of hinge in front") : "",
+         len(keys) > 1 ? str("; screw spacing ", keys[1] - keys[0], " mm") : "; one screw"));
+if (has_flap) echo(str("flap ", flap_l, " x ", fb - A[0] + knuckle_r, " x ", flap_h, " mm, ridge ", fin_h,
+         " mm on top; pin ", pin_len, " mm; collet heads stand ", head_up, " mm up; chamber ", (nc - 1) * spread + collet_d + 2*cg, " x ", ych[1] - ych[0], " x ", collet_sink, " mm deep, ", cg, " mm round", nc > 1 ? " and between" : "", " the collets"));
 
 // ======================================================================
 // Rack
 // ======================================================================
 
-// plan: left front corner rounded; the right end is square, for the hinge ear
+// plan: front corners rounded, except the right one when the hinge ear goes there
 module rack_plan() {
   hull() {
     translate([corner_r, corner_r]) circle(r=corner_r);
-    translate([W - 1, 0]) square([1, 1]);
+    if (has_flap) translate([W - 1, 0]) square([1, 1]);
+    else translate([W - corner_r, corner_r]) circle(r=corner_r);
     translate([0, D - 1]) square([W, 1]);
   }
 }
@@ -218,16 +268,28 @@ function step_x(i) = top(i) > top(i+1) ? pocket_r(i) + rib : pocket_l(i+1) - rib
 starts = [for (i = [0:n-1]) if (i == 0 || top(i) != top(i-1)) i];
 runs   = [for (k = [0:len(starts)-1]) [starts[k], k == len(starts)-1 ? n-1 : starts[k+1] - 1]];
 
+// the shop mark: on the front of the first step (the 1/4" bits, by default), centred
+// under its pockets, and in the middle of the face between their numbers and the bottom
+mark_gap = 4;
+mark_run = runs[0];
+mark_x   = (x_tube(mark_run[0]) + x_tube(mark_run[1])) / 2;
+mark_lo  = edge_ch + mark_gap;
+mark_hi  = top(mark_run[0]) - txt_down - txt/2 - mark_gap;
+mark_h   = shop_mark ? max(0, min(shop_mark_h, mark_hi - mark_lo,
+                                  (pocket_r(mark_run[1]) - pocket_l(mark_run[0]) - 2) / rdt_mark_aspect())) : 0;
+mark_z   = (mark_lo + mark_hi) / 2;
+if (shop_mark) echo(str("shop mark ", mark_h * rdt_mark_aspect(), " x ", mark_h, " mm"));
+
 // the rack's body: full length at the lowest height, stepped up round the longer tubes
 module body() {
   block(0, W, Hb);
   for (r = runs) if (top(r[0]) > Hb)
-    block(r[0] == 0 ? 0 : step_x(r[0] - 1), r[1] == n-1 ? x0 - 1 : step_x(r[1]), top(r[0]));
+    block(r[0] == 0 ? 0 : step_x(r[0] - 1), r[1] == n-1 ? (has_flap ? x0 - 1 : W) : step_x(r[1]), top(r[0]));
 }
 
-// outline round both collets' heads
+// outline round the collets' heads
 module heads_2d(grow=0) {
-  hull() for (s = [-1, 1]) translate([s * spread/2, 0]) circle(d=collet_d + 2*grow);
+  hull() for (k = [0:1:nc-1]) translate([cx(k), 0]) circle(d=collet_d + 2*grow);
 }
 
 module pocket(i) {
@@ -250,7 +312,7 @@ module chamber_2d() { heads_2d(cg); }
 module collet_holes() {
   d = nose_d + nose_fit;
   zf = Hb - collet_sink;                      // the chamber floor: the collets' shoulders rest here
-  for (s = [-1, 1]) translate([s * spread/2, 0, 0]) {
+  for (k = [0:1:nc-1]) translate([cx(k), 0, 0]) {
     translate([0, 0, zf - nose_l - nose_extra]) cylinder(d=d, h=nose_l + nose_extra + 1);
     translate([0, 0, zf - chamfer]) cylinder(d1=d, d2=d + 2*chamfer + 0.02, h=chamfer + 0.01);
   }
@@ -279,13 +341,19 @@ module label(i, extra=0) {
     linear_extrude(txt_depth + extra) offset(delta=txt_bold)
       text(tubes[i][0], size=txt, font=font, halign="center", valign="center");
 }
-module rack_labels() { for (i = [0:n-1]) label(i); }
+// the shop mark, inlaid like the numbers
+module mark(extra=0) {
+  if (mark_h > 0)
+    translate([mark_x, txt_depth, mark_z]) rotate([90, 0, 0])
+      linear_extrude(txt_depth + extra) offset(delta=txt_bold) rdt_mark(mark_h);
+}
+module rack_labels() { for (i = [0:n-1]) label(i); mark(); }
 
 // the flap's label, on its top
 module top_label(extra=0) {
   translate([x_cup, (front_ch + fb - fin_back - fin_t/2) / 2, Hb + flap_h - top_depth])
     linear_extrude(top_depth + extra) offset(delta=txt_bold)
-      text("collets", size=txt, font=font, halign="center", valign="center");
+      text(flap_text, size=txt, font=font, halign="center", valign="center");
 }
 
 // extrude a [y, z] profile along x, from x to x + len
@@ -305,13 +373,14 @@ module rack() {
   difference() {
     union() {
       body();
-      for (x = ears) along_x(x, ear_w) ear_2d();
+      if (has_flap) for (x = ears) along_x(x, ear_w) ear_2d();
     }
     for (i = [0:n-1]) translate([x_tube(i), y_pk, 0]) pocket(i);
-    translate([x_cup, y_cup, 0]) collet_holes();
+    if (has_flap) translate([x_cup, y_cup, 0]) collet_holes();
     for (i = [0:n-1]) label(i, 0.01);
+    mark(0.01);
     for (x = keys) keyhole(x);
-    pin_hole(ears[0] - 1, W - pin_stop - ears[0] + 1, pin_d);
+    if (has_flap) pin_hole(ears[0] - 1, W - pin_stop - ears[0] + 1, pin_d);
   }
 }
 
@@ -366,7 +435,7 @@ module flap_open(b) { about_hinge(b) flap_part(); }
 module contents() {
   for (i = [0:n-1]) let(it = tubes[i], w = it[2][0])
     translate([x_tube(i) - w/2, y_pk - w/2, floor_t]) cube([w, w, it[2][1]]);
-  for (s = [-1, 1]) translate([x_cup + s * spread/2, y_cup, Hb - collet_sink - nose_l]) {
+  if (has_flap) for (k = [0:1:nc-1]) translate([x_cup + cx(k), y_cup, Hb - collet_sink - nose_l]) {
     cylinder(d=nose_d, h=nose_l);
     translate([0, 0, nose_l]) cylinder(d=collet_d, h=head_up);
   }
@@ -376,12 +445,14 @@ open_angle = 262;    // preview: hanging in front, resting on the rack
 
 if (part == "rack") rack();
 if (part == "rack_labels") rack_labels();
-if (part == "flap") translate([0, 0, -Hb]) flap_part();      // open side on the bed
-if (part == "flap_label") translate([0, 0, -Hb]) top_label();
+if (part == "flap" && has_flap) translate([0, 0, -Hb]) flap_part();      // open side on the bed
+if (part == "flap_label" && has_flap) translate([0, 0, -Hb]) top_label();
 if (part == "preview" || part == "preview_open") {
   color("goldenrod") rack();
   color("black") rack_labels();
   color("white", 0.8) contents();
-  if (part == "preview") { color("lightsteelblue", 0.6) flap_part(); color("black") top_label(); }
-  else about_hinge(open_angle) { color("lightsteelblue", 0.9) flap_part(); color("black") top_label(); }
+  if (has_flap) {
+    if (part == "preview") { color("lightsteelblue", 0.6) flap_part(); color("black") top_label(); }
+    else about_hinge(open_angle) { color("lightsteelblue", 0.9) flap_part(); color("black") top_label(); }
+  }
 }

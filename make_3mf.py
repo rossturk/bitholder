@@ -8,9 +8,15 @@ Two objects, each made of two parts that keep their positions:
   bit rack: rack body (filament 1) + numbers (filament 2)
   flap:     flap body (filament 1) + label (filament 2)
 
-Usage: python3 make_3mf.py   (run after exporting the four STLs; writes bitholder.3mf)
+Usage:
+  python3 make_3mf.py                      export the STLs from bitholder.scad, then pack them
+  python3 make_3mf.py -D eighth_count=5    ...passing settings through to OpenSCAD
+  python3 make_3mf.py --no-export          pack the STLs already in this folder
+
+It finds OpenSCAD on your PATH, in /Applications on a Mac, or at $OPENSCAD.
+Writes bitholder.3mf, and the STLs next to it.
 """
-import struct, uuid, zipfile, os, math
+import struct, uuid, zipfile, os, math, sys, shutil, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BODY, LABEL = 1, 2          # filament slots
@@ -18,14 +24,48 @@ BODY, LABEL = 1, 2          # filament slots
 # side, the flap sits front right, and the prime tower's default spot (165, 250: it's
 # 60 wide, and as deep as the purge needs) stays clear.
 BOTH = (25, 325, 0, 320)
-PLACE = [(90, (57, 160)),   # rack: angle (degrees), centre on the plate
-         (0, (285, 45))]    # flap
+RACK_X = BOTH[0] + 15          # the rack's left side, front to back down the plate
+FLAP_AT = (285, 45)            # the flap's centre
 TOWER = (165, 225, 250, 320)   # where the prime tower goes, at most
 
 OBJECTS = [
     ("bit rack", [("rack", "bitholder_rack.stl", BODY), ("numbers", "bitholder_rack_labels.stl", LABEL)]),
     ("flap",     [("flap", "bitholder_flap.stl", BODY), ("label", "bitholder_flap_label.stl", LABEL)]),
 ]
+
+
+def find_openscad():
+    for c in (os.environ.get("OPENSCAD"), shutil.which("openscad"),
+              "/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD"):
+        if c and os.path.exists(c):
+            return c
+    sys.exit("OpenSCAD not found: install it, or set OPENSCAD to its path")
+
+
+def export_parts(extra):
+    """Export each part's STL; a part that comes out empty (no flap) is left out."""
+    exe = find_openscad()
+    fast = "--backend" in subprocess.run([exe, "--help"], capture_output=True, text=True).stderr
+    scad = os.path.join(HERE, "bitholder.scad")
+    for _, parts in OBJECTS:
+        for _, f, _ in parts:
+            out = os.path.join(HERE, f)
+            if os.path.exists(out):
+                os.remove(out)
+            part = f[len("bitholder_"):-len(".stl")]
+            cmd = [exe] + (["--backend=manifold"] if fast else []) + ["--export-format", "binstl",
+                   "-D", f'part="{part}"'] + extra + ["-o", out, scad]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0 and "top level object is empty" not in r.stderr:
+                sys.exit(f"OpenSCAD failed on {part}:\n{r.stderr}")
+            print(f"exported {f}" if os.path.exists(out) else f"{part}: nothing to export, left out")
+
+
+args = sys.argv[1:]
+if "--no-export" in args:
+    args.remove("--no-export")
+else:
+    export_parts(args)
 
 
 def read_stl(path):
@@ -63,18 +103,27 @@ def ident(n=1):
 # load meshes; shift each object so its parts sit together at a sensible plate spot
 loaded = []
 for name, parts in OBJECTS:
-    meshes = [(pname, read_stl(os.path.join(HERE, f)), fil) for pname, f, fil in parts]
-    loaded.append((name, meshes))
+    files = [(pname, os.path.join(HERE, f), fil) for pname, f, fil in parts]
+    if not all(os.path.exists(f) for _, f, _ in files):
+        continue
+    loaded.append((name, [(pname, read_stl(f), fil) for pname, f, fil in files]))
 
 def bounds(meshes):
     xs = [v[0] for _, (vs, _), _ in meshes for v in vs]
     ys = [v[1] for _, (vs, _), _ in meshes for v in vs]
     return min(xs), max(xs), min(ys), max(ys)
 
-# each object: rotate about its own centre, then move that centre to its spot
+# each object: rotate about its own centre, then move that centre to its spot. The rack
+# turns to run front to back, its long side down the left; the flap sits front right.
 transforms, placed = [], []
-for (name, meshes), (deg, (px, py)) in zip(loaded, PLACE):
+for name, meshes in loaded:
     b = bounds(meshes)
+    if name == "bit rack":
+        deg, px, py = 90, RACK_X + (b[3] - b[2]) / 2, (BOTH[2] + BOTH[3]) / 2
+        if b[1] - b[0] > BOTH[3] - BOTH[2] - 6:
+            print(f"warning: the rack is {b[1] - b[0]:.0f} mm long, too long for this plate: use fewer tubes or collets")
+    else:
+        deg, (px, py) = 0, FLAP_AT
     c0 = ((b[0] + b[1]) / 2, (b[2] + b[3]) / 2)
     co, si = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     tx = px - (c0[0] * co - c0[1] * si)
